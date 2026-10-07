@@ -178,6 +178,7 @@ kern_return_t UserPatcher::vmProtect(vm_map_t map, vm_offset_t start, vm_size_t 
 				case KernelVersion::Ventura      :                      ; break;
 				case KernelVersion::Sonoma       :                      ; break;
 				case KernelVersion::Sequoia      :                      ; break;
+				case KernelVersion::Tahoe        :                      ; break;
 			}
 			if (getKernelVersion() >= KernelVersion::Yosemite && getKernelVersion() <= KernelVersion::BigSur) {
 				// These versions have a p_cputype and p_cpusubtype at fixed offset from p_csflags
@@ -726,6 +727,7 @@ void UserPatcher::wrap_vm_page_validate_cs_mapped_slow(vm_page_t page, const voi
 void UserPatcher::onPath(const char *path, uint32_t len) {
 	static unsigned int NumPaths = 0;
 	NumPaths++;
+	(void)NumPaths;
 	if (len >= currentMinProcLength) {
 		for (uint32_t i = 0; i < procInfoSize; i++) {
 			auto p = procInfo[i];
