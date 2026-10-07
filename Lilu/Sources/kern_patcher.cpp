@@ -91,12 +91,10 @@ void KernelPatcher::deinit() {
 }
 
 size_t KernelPatcher::loadKinfo(const char *id, const char * const paths[], size_t num, bool isKernel, bool fsonly, bool fsfallback) {
-	DBGLOG("patcher", "[ KernelPatcher::loadKinfo %s", id);
 	for (size_t i = 0; i < kinfos.size(); i++) {
 		if (kinfos[i]->objectId && !strcmp(kinfos[i]->objectId, id)) {
 			DBGLOG("patcher", "found an already loaded MachInfo for %s at %lu", id, i);
 			code = Error::AlreadyDone;
-			DBGLOG("patcher", "] KernelPatcher::loadKinfo %s", id);
 			return i;
 		}
 	}
@@ -122,7 +120,6 @@ size_t KernelPatcher::loadKinfo(const char *id, const char * const paths[], size
 		SYSLOG("patcher", "unable to store loaded MachInfo for %s", id);
 		code = Error::MemoryIssue;
 	} else {
-		DBGLOG("patcher", "] KernelPatcher::loadKinfo %s kinfos.last", id);
 		return kinfos.last();
 	}
 
@@ -131,7 +128,6 @@ size_t KernelPatcher::loadKinfo(const char *id, const char * const paths[], size
 		MachInfo::deleter(info);
 	}
 
-	DBGLOG("patcher", "] KernelPatcher::loadKinfo %s invalid", id);
 	return INVALID;
 }
 
@@ -142,11 +138,9 @@ size_t KernelPatcher::loadKinfo(KernelPatcher::KextInfo *info) {
 		code = Error::MemoryIssue;
 		return INVALID;
 	}
-	DBGLOG("patcher", "[ KernelPatcher::loadKinfo %s", info->id);
 
 	if (info->loadIndex != KernelPatcher::KextInfo::Unloaded) {
 		DBGLOG("patcher", "provided KextInfo (%s) has already been loaded at %lu index", info->id, info->loadIndex);
-		DBGLOG("patcher", "] KernelPatcher::loadKinfo %s", info->id);
 		return info->loadIndex;
 	}
 
@@ -157,7 +151,6 @@ size_t KernelPatcher::loadKinfo(KernelPatcher::KextInfo *info) {
 		DBGLOG("patcher", "loaded kinfo %s at %lu index", info->id, idx);
 	}
 
-	DBGLOG("patcher", "] KernelPatcher::loadKinfo %s", info->id);
 	return idx;
 }
 #endif /* KEXTPATH_SUPPORT */
@@ -330,7 +323,7 @@ void KernelPatcher::applyLookupPatch(const LookupPatch *patch, uint8_t *starting
 		endingAddress = startingAddress + maxSize;
 	endingAddress -= patch->size;
 
-	size_t i = 0, changes = 0;
+	size_t changes {0};
 
 	if (MachInfo::setKernelWriting(true, kernelWriteLock) != KERN_SUCCESS) {
 		SYSLOG("patcher", "lookup patching failed to write to kernel");
@@ -338,24 +331,15 @@ void KernelPatcher::applyLookupPatch(const LookupPatch *patch, uint8_t *starting
 		return;
 	}
 
-	while (currentAddress < endingAddress) {
-		for (i = 0; i < patch->size; i++) {
-			uint8_t mask = patch->maskFind ? patch->maskFind[i] : 0xFF;
-			if ((currentAddress[i] & mask) != (patch->find[i] & mask))
-				break;
-		}
-		if (i == patch->size) {
-			for (i = 0; i < patch->size; i++) {
-				uint8_t mask = patch->maskReplace ? patch->maskReplace[i] : 0xFF;
-				currentAddress[i] = (currentAddress[i] & ~mask) | (patch->replace[i] & mask);
-			}
-			changes++;
-			if (patch->count && changes >= patch->count)
-				break;
-			currentAddress += patch->size;
-		}
-		else
+	for (size_t i = 0; currentAddress < endingAddress && (i < patch->count || patch->count == 0); i++) {
+		while (currentAddress < endingAddress && memcmp(currentAddress, patch->find, patch->size) != 0)
 			currentAddress++;
+
+		if (currentAddress != endingAddress) {
+			for (size_t j = 0; j < patch->size; j++)
+				currentAddress[j] = patch->replace[j];
+			changes++;
+		}
 	}
 
 	if (MachInfo::setKernelWriting(false, kernelWriteLock) != KERN_SUCCESS) {
@@ -696,10 +680,8 @@ bool KernelPatcher::findAndReplaceWithMask(void *data, size_t dataSize, const vo
 
 		// perform replacement
 		if (replaceMask == nullptr) {
-			DBGLOG("patcher", "memcpy dst:0x%llX size:%d", (uint64_t)&d[dataOffset], (int)replaceSize);
 			lilu_os_memcpy(&d[dataOffset], replace, replaceSize);
 		} else {
-			DBGLOG("patcher", "memcpy with mask dst:0x%llX size:%d", (uint64_t)&d[dataOffset], (int)replaceSize);
 			for (size_t i = 0; i < findSize; i++)
 				d[dataOffset + i] = (d[dataOffset + i] & ~replMsk[i]) | (repl[i] & replMsk[i]);
 		}
