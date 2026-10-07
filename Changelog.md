@@ -1,5 +1,15 @@
 Lilu Changelog
 ==============
+#### v1.7.2
+- Fixed AMDSupport lockups & panics in macOS 26
+
+#### v1.7.1
+- Allow loading on macOS 26 without `-lilubetaall`, thanks @AlfCraft07
+
+#### v1.7.0
+- Added Arrow Lake CPU definitions
+- Improved AMD IGPU detection via device-id, thanks @Zormeister
+
 #### v1.6.9
 - Fixed loading on macOS 10.10 and older due to a MacKernelSDK regression
 - Added AMD IGPU detection via device-id, thanks @Zormeister
