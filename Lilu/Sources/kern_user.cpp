@@ -508,6 +508,11 @@ void UserPatcher::performPagePatchForSharedCacheWithoutLookupStorage(const void 
 			counterPagePatchWithoutLookupStorageGetPath++;
 			bool isSharedCache = UserPatcher::matchSharedCachePath(path);
 			if (isSharedCache) {
+				static bool x2gFirstCachePage = false;
+				if (!x2gFirstCachePage) {
+					x2gFirstCachePage = true;
+					SYSLOG("user", "x2g2: first shared-cache page validated, vnode path %s (%lu binary mods)", path, binaryModSize);
+				}
 				counterPagePatchWithoutLookupStoragePathIsSharedCache++;
 				for (size_t binaryNdx = 0; binaryNdx < binaryModSize; binaryNdx++) {
 					BinaryModInfo *oneBinary = binaryMod[binaryNdx];
@@ -1755,6 +1760,7 @@ bool UserPatcher::hookMemoryAccess() {
 		DBGLOG("user", "] UserPatcher::hookMemoryAccess false");
 		return false;
 	}
+	SYSLOG("user", "x2g2: %s hooked", pageRoute.symbol ? pageRoute.symbol : "(none)");
 
 	#define solveone(fatal, name) \
 		org ## name = reinterpret_cast<t ## name>(patcher->solveSymbol(KernelPatcher::KernelID, # name)); \
