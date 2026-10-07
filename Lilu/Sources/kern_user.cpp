@@ -491,6 +491,7 @@ void UserPatcher::dumpCounters() {
 }
 
 #define FRAMEWORKSPATH "/System/Library/Frameworks/"
+#define PRIVATEFRAMEWORKSPATH "/System/Library/PrivateFrameworks/"
 
 void UserPatcher::performPagePatchForSharedCacheWithoutLookupStorage(const void *data_ptr, size_t data_size, vnode_t vp, memory_object_offset_t page_offset) {
 	if (binaryModSize && vp && getKernelVersion() >= KernelVersion::BigSur) {
@@ -518,7 +519,7 @@ void UserPatcher::performPagePatchForSharedCacheWithoutLookupStorage(const void 
 								// For Ventura, the map file is on Preboot but it's not mounted at /Volumes/Preboot/System/Library/ when Lilu tries to read it?
 								oneBinary->startTEXT
 								||
-								(getKernelVersion() >= KernelVersion::Ventura && !strncmp(oneBinary->path, FRAMEWORKSPATH, sizeof(FRAMEWORKSPATH) - 1))
+								(getKernelVersion() >= KernelVersion::Ventura && (!strncmp(oneBinary->path, FRAMEWORKSPATH, sizeof(FRAMEWORKSPATH) - 1) || !strncmp(oneBinary->path, PRIVATEFRAMEWORKSPATH, sizeof(PRIVATEFRAMEWORKSPATH) - 1)))
 							)
 						)
 					) {
@@ -533,7 +534,7 @@ void UserPatcher::performPagePatchForSharedCacheWithoutLookupStorage(const void 
 								// TO DO: check cpu, flags, skip, count, segment
 								if (UNLIKELY(KernelPatcher::findAndReplace(const_cast<void *>(data_ptr), data_size, oneBinary->patches[p].find, oneBinary->patches[p].size, oneBinary->patches[p].replace, oneBinary->patches[p].size))) {
 									counterPagePatchWithoutLookupStorageSearchReplaceSuccess++;
-									DBGLOG("user", "performPagePatch page:0x%llx page_offset:0x%llx mod:%d patch:%d size:%d path:%s modpath:%s", (uint64_t)data_ptr, (uint64_t)page_offset, (int)binaryNdx, (int)p, (int)oneBinary->patches[p].size, path, oneBinary->path);
+									SYSLOG("user", "x2g2: patched cache page page_offset:0x%llx mod:%d patch:%d size:%d modpath:%s", (uint64_t)page_offset, (int)binaryNdx, (int)p, (int)oneBinary->patches[p].size, oneBinary->path);
 								}
 							}
 						} // for patch
