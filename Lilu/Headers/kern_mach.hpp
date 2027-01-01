@@ -503,6 +503,19 @@ public:
 	bool addAddressToFixup(FixupSegmentInfo *infos, uint32_t segmentCount, uint32_t r_address);
 
 	/**
+	 *  Replace the vtable slots a kext inherits with the slots of its parent class, as the regular kext linkers do
+	 *
+	 *  @param executable       kext image, external relocations already applied
+	 *  @param imageOffset      offset of the kext image in the collection
+	 *  @param symbolTable      names of all symbols of the kext, by symbol number
+	 *  @param privateSymbols   private external symbols of the kext
+	 *  @param extRelocs        external relocations of the kext
+	 *  @param extRelocCount    amount of external relocations
+	 */
+	void patchInheritedVtableSlots(uint8_t *executable, uint32_t imageOffset, OSArray *symbolTable, OSDictionary *privateSymbols,
+	                               const struct relocation_info *extRelocs, uint32_t extRelocCount);
+
+	/**
 	 *  Inject a kext from the KC
 	 *
 	 *  @return KERN_SUCCESS if the kext was injected

@@ -424,6 +424,80 @@ bool MachInfo::addAddressToFixup(FixupSegmentInfo *infos, uint32_t segmentCount,
 	return false;
 }
 
+void MachInfo::patchInheritedVtableSlots(uint8_t *executable, uint32_t imageOffset, OSArray *symbolTable, OSDictionary *privateSymbols,
+                                         const relocation_info *extRelocs, uint32_t extRelocCount) {
+	// A C++ kext is compiled against headers that may not declare every override its parent class has. Such a vtable slot
+	// is then bound to the function of a more distant ancestor. The regular kext linkers (kxld, kmutil) therefore replace
+	// every slot the kext does not override itself with the contents of the parent's slot, and so must we.
+	static constexpr char VtablePrefix[] {"__ZTV"};
+	static constexpr char SuperClassSuffix[] {"10superClassE"};
+	static constexpr char MetaClassSuffix[] {"10gMetaClassE"};
+	static constexpr size_t VtableHeaderSize = 2 * sizeof(uint64_t);
+
+	auto findSymbol = [&](const char *name) {
+		return OSDynamicCast(OSNumber, privateSymbols->getObject(name) ?: kc_symbols->getObject(name));
+	};
+
+	for (uint32_t i = 0; i < symbolTable->getCount(); i++) {
+		auto *vtableNameObj = OSDynamicCast(OSString, symbolTable->getObject(i));
+		if (!vtableNameObj) continue;
+		const char *vtableName = vtableNameObj->getCStringNoCopy();
+		if (strncmp(vtableName, VtablePrefix, sizeof(VtablePrefix) - 1) != 0) continue;
+		const char *className = vtableName + sizeof(VtablePrefix) - 1;
+
+		char name[256];
+		if (snprintf(name, sizeof(name), "__ZN%s%s", className, SuperClassSuffix) >= static_cast<int>(sizeof(name))) continue;
+		auto *vtableObj = findSymbol(vtableName), *superClassObj = findSymbol(name);
+		// Not an OSObject class, or a parent's vtable that is only referenced here
+		if (!vtableObj || !superClassObj) continue;
+		if ((vtableObj->unsigned64BitValue() >> 32) != kc_index || vtableObj->unsigned32BitValue() < imageOffset ||
+			superClassObj->unsigned32BitValue() < imageOffset) continue;
+		uint32_t vtable = vtableObj->unsigned32BitValue() - imageOffset + VtableHeaderSize;
+		uint32_t superClass = superClassObj->unsigned32BitValue() - imageOffset;
+
+		// superClass holds a pointer to the parent's gMetaClass, which names the parent
+		const char *parentMeta = nullptr;
+		for (uint32_t k = 0; k < extRelocCount && !parentMeta; k++) {
+			if (extRelocs[k].r_pcrel || static_cast<uint32_t>(extRelocs[k].r_address) != superClass) continue;
+			auto *symbol = OSDynamicCast(OSString, symbolTable->getObject(extRelocs[k].r_symbolnum));
+			if (symbol) parentMeta = symbol->getCStringNoCopy();
+		}
+		if (!parentMeta) continue;
+		size_t parentLength = strlen(parentMeta), suffixLength = sizeof(MetaClassSuffix) - 1;
+		if (parentLength <= 4 + suffixLength || strncmp(parentMeta, "__ZN", 4) != 0 ||
+			strncmp(parentMeta + parentLength - suffixLength, MetaClassSuffix, suffixLength) != 0) continue;
+		snprintf(name, sizeof(name), "%s%.*s", VtablePrefix, static_cast<int>(parentLength - 4 - suffixLength), parentMeta + 4);
+
+		auto *parentObj = findSymbol(name);
+		if (!parentObj) {
+			SYSLOG("mach", "patchInheritedVtableSlots: no %s for %s", name, className);
+			continue;
+		}
+		// Only a parent in the collection being patched can be read here
+		if ((parentObj->unsigned64BitValue() >> 32) != kc_index) {
+			DBGLOG("mach", "patchInheritedVtableSlots: %s is in another collection, %s is left as linked", name, className);
+			continue;
+		}
+		uint64_t parentOffset = parentObj->unsigned32BitValue() - disk_text_addr + VtableHeaderSize;
+		uint32_t slots = 0;
+		while (parentOffset + (slots + 1) * sizeof(uint64_t) <= file_buf_size &&
+			   reinterpret_cast<const ChainedFixupPointerOnDisk *>(file_buf + parentOffset)[slots].raw64 != 0) slots++;
+
+		uint32_t changed = 0;
+		for (uint32_t k = 0; k < extRelocCount; k++) {
+			uint32_t address = extRelocs[k].r_address;
+			if (extRelocs[k].r_pcrel || address < vtable || address >= vtable + slots * sizeof(uint64_t)) continue;
+			auto *slot = reinterpret_cast<ChainedFixupPointerOnDisk *>(executable + address);
+			auto *parentSlot = reinterpret_cast<const ChainedFixupPointerOnDisk *>(file_buf + parentOffset + (address - vtable));
+			if (slot->fixup64.cacheLevel == parentSlot->fixup64.cacheLevel && slot->fixup64.target == parentSlot->fixup64.target) continue;
+			slot->fixup64.cacheLevel = parentSlot->fixup64.cacheLevel;
+			slot->fixup64.target = parentSlot->fixup64.target;
+			changed++;
+		}
+		DBGLOG("mach", "patchInheritedVtableSlots: %s from %s: %u of %u slots changed", className, name, changed, slots);
+	}
+}
+
 kern_return_t MachInfo::injectKextIntoKC(const KextInjectionInfo *injectInfo) {
 	MachInfo *kextInfo = MachInfo::create();
 	if (!kextInfo) {
@@ -797,6 +871,10 @@ kern_return_t MachInfo::injectKextIntoKC(const KextInjectionInfo *injectInfo) {
 			extRelocInfo++;
 		}
 		serializer->release();
+
+		patchInheritedVtableSlots(executable, imageOffset, symbolTable, privateSymbols,
+		                          reinterpret_cast<const relocation_info *>(extRelocInfo) - nextrel, nextrel);
+
 		symbolTable->release();
 		privateSymbols->release();
 
