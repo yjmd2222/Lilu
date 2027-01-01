@@ -979,12 +979,40 @@ kern_return_t KernelPatcher::onVmMapEnterMemObjectControlVer22Point4(
 	return ret;
 }
 
+/**
+ *  Find the first `mov r64, [rip + disp32]` within the given range of a function
+ *
+ *  @return address the instruction loads from or 0
+ */
+static mach_vm_address_t findFirstRipRelativeLoad(mach_vm_address_t func, size_t range) {
+	if (func == 0) return 0;
+	auto code = reinterpret_cast<const uint8_t *>(func);
+	for (size_t i = 0; i + 7 <= range; i++) {
+		if (code[i] == 0x48 && code[i + 1] == 0x8B && (code[i + 2] & 0xC7) == 0x05) {
+			int32_t disp;
+			memcpy(&disp, &code[i + 3], sizeof(disp));
+			return func + i + 7 + disp;
+		}
+	}
+	return 0;
+}
+
 void KernelPatcher::setupKCListening() {
 	gKextMap = reinterpret_cast<vm_map_t*>(solveSymbol(KernelPatcher::KernelID, "_g_kext_map"));
 	if (getError() != Error::NoError) {
-		SYSLOG("patcher", "failed to resolve _g_kext_map symbol");
 		clearError();
-		return;
+		// Release kernels may strip this symbol. Both functions below load it RIP-relative, so read the address
+		// from each of them and only trust it when they agree.
+		auto fromUnmap = findFirstRipRelativeLoad(solveSymbol(KernelPatcher::KernelID, "_vm_unmap_kcfileset_segment"), 0x18);
+		clearError();
+		auto fromMap = findFirstRipRelativeLoad(solveSymbol(KernelPatcher::KernelID, "_vm_map_kcfileset_segment"), 0x28);
+		clearError();
+		if (fromUnmap == 0 || fromUnmap != fromMap) {
+			SYSLOG("patcher", "failed to resolve _g_kext_map symbol");
+			return;
+		}
+		gKextMap = reinterpret_cast<vm_map_t*>(fromUnmap);
+		DBGLOG("patcher", "resolved g_kext_map from its users");
 	}
 
 	orgVmMapKcfilesetSegment = reinterpret_cast<t_vmMapKcfilesetSegment>(solveSymbol(KernelPatcher::KernelID, "_vm_map_kcfileset_segment"));
