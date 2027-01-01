@@ -34,7 +34,7 @@ typedef struct {
 	uint64_t fileOffset;
   	uint32_t stringOffset;
   	uint32_t stringAddress32;
-} fileset_entry_command;
+} lilu_fileset_entry_command;
 
 // Copied from mach-o/fixup-chains.h
 // header of the LC_DYLD_CHAINED_FIXUPS payload

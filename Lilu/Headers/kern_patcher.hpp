@@ -535,7 +535,7 @@ public:
 		vm_map_offset_t         *address,
 		vm_map_size_t           initial_size,
 		vm_map_offset_t         mask,
-		vm_map_kernel_flags_t   vmk_flags,
+		uint64_t                vmk_flags,
 		memory_object_control_t control,
 		vm_object_offset_t      offset,
 		boolean_t               copy,

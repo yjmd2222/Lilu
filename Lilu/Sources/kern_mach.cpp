@@ -294,7 +294,7 @@ kern_return_t MachInfo::blockKextFromKC(const char * identifier, bool exclude) {
 
 			uint32_t cmdsize = orgCmd->cmdsize;
 			if (orgCmd->cmd == LC_FILESET_ENTRY) {
-				auto fcmd = reinterpret_cast<fileset_entry_command *>(orgCmd);
+				auto fcmd = reinterpret_cast<lilu_fileset_entry_command *>(orgCmd);
 				// If this is the kext we are trying to exclude
 				const char *curEntryName = (char*)fcmd + fcmd->stringOffset;
 				uint32_t curEntryCapacity = fcmd->commandSize - fcmd->stringOffset;
@@ -1001,7 +1001,7 @@ kern_return_t MachInfo::injectKextIntoKC(const KextInjectionInfo *injectInfo) {
 	imageArr->setObject(plist);
 	plist->release();
 
-	// Add LC_SEGMENT_64 (segment_command_64) and LC_FILESET_ENTRY (fileset_entry_command) commands to the KC
+	// Add LC_SEGMENT_64 (segment_command_64) and LC_FILESET_ENTRY (lilu_fileset_entry_command) commands to the KC
 	// TODO: Implement checking and handling of situation where we run out of header space
 	auto *header = reinterpret_cast<mach_header_64 *>(file_buf);
 
@@ -1020,11 +1020,11 @@ kern_return_t MachInfo::injectKextIntoKC(const KextInjectionInfo *injectInfo) {
 	header->sizeofcmds += scmd->cmdsize;
 
 	uint32_t idLen = static_cast<uint32_t>(strlen(identifier) + 1);
-	auto *fcmd = reinterpret_cast<fileset_entry_command *>(scmd + 1);
+	auto *fcmd = reinterpret_cast<lilu_fileset_entry_command *>(scmd + 1);
 	fcmd->commandType = LC_FILESET_ENTRY;
-	fcmd->commandSize = sizeof(fileset_entry_command) + alignValue(idLen, 8U);
+	fcmd->commandSize = sizeof(lilu_fileset_entry_command) + alignValue(idLen, 8U);
 	fcmd->virtualAddress = fcmd->fileOffset = imageOffset;
-	fcmd->stringOffset = sizeof(fileset_entry_command);
+	fcmd->stringOffset = sizeof(lilu_fileset_entry_command);
 	fcmd->stringAddress32 = 0;
 	memcpy(fcmd + 1, identifier, idLen);
 
@@ -1957,7 +1957,7 @@ kern_return_t MachInfo::kcGetRunningAddresses(mach_vm_address_t slide) {
 				   CASTKADDR(segCmd->vmaddr), CASTKADDR(segCmd->vmaddr + segCmd->vmsize));
 
 			// Try to find space for address slots in __TEXT segment
-			if (!strncmp(segCmd->segname, "__TEXT", sizeof(segCmd->segname)) && (slide || isKernel)) {
+			if (!strncmp(segCmd->segname, "__TEXT", sizeof(segCmd->segname)) && (slide || machType != MachType::Kext)) {
 				(void) getAddressSlots(inner, segCmd);
 			}
 			
@@ -1996,15 +1996,6 @@ kern_return_t MachInfo::kcGetRunningAddresses(mach_vm_address_t slide) {
 	prelink_slid = true;
 	running_mh = inner;
 	memory_size = (size_t)(last_addr - reinterpret_cast<mach_vm_address_t>(inner));
-	if (slide != 0 || machType != MachType::Kext) {
-		address_slots = reinterpret_cast<mach_vm_address_t>(inner + 1) + inner->sizeofcmds;
-		address_slots_end = (address_slots + (PAGE_SIZE - 1)) & ~PAGE_SIZE;
-		while (*reinterpret_cast<uint32_t *>(address_slots_end) == 0) {
-			address_slots_end += PAGE_SIZE;
-		}
-
-		DBGLOG("mach", "activating slots for %s in " PRIKADDR " - " PRIKADDR, objectId, CASTKADDR(address_slots), CASTKADDR(address_slots_end));
-	}
 	return KERN_SUCCESS;
 
 #else
@@ -2109,14 +2100,6 @@ kern_return_t MachInfo::getRunningAddresses(mach_vm_address_t slide, size_t size
 		kaslr_slide_set = true;
 
 		DBGLOG("mach", "aslr/load slide is 0x%llx", kaslr_slide);
-
-#if defined(__x86_64__)
-		address_slots = reinterpret_cast<mach_vm_address_t>(running_mh + 1) + running_mh->sizeofcmds;
-		address_slots_end = (address_slots + (PAGE_SIZE - 1)) & ~PAGE_SIZE;
-		while (*reinterpret_cast<uint32_t *>(address_slots_end) == 0) {
-			address_slots_end += PAGE_SIZE;
-		}
-#endif
 	} else {
 		SYSLOG("mach", "couldn't find the running addresses");
 		return KERN_FAILURE;
