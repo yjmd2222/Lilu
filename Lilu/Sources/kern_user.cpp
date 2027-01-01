@@ -20,6 +20,14 @@
 #include <kern/cs_blobs.h>
 #include <sys/vm.h>
 
+// Not defined by every SDK, values from XNU osfmk/kern/cs_blobs.h
+#ifndef CS_LINKER_SIGNED
+#define CS_LINKER_SIGNED 0x00020000
+#endif
+#ifndef CS_NO_UNTRUSTED_HELPERS
+#define CS_NO_UNTRUSTED_HELPERS 0x02000000
+#endif
+
 static UserPatcher *that {nullptr};
 
 /*
@@ -1431,6 +1439,7 @@ bool UserPatcher::loadFilesForPatching() {
 			vm_address_t vmsegment {0};
 			vm_address_t vmsection {0};
 			void *sectionptr {nullptr};
+			void *tmpSegmentCmdPtr, *tmpSectionCmdPtr;
 			size_t size {0};
 
 			for (size_t patchNdx = 0; patchNdx < oneBinary->count; patchNdx++) {
@@ -1448,7 +1457,7 @@ bool UserPatcher::loadFilesForPatching() {
 
 				DBGLOG("user", "[ patch #%lu", patchNdx);
 
-				MachInfo::findSectionBounds(buf, fileSize, vmsegment, vmsection, sectionptr, size,
+				MachInfo::findSectionBounds(buf, fileSize, vmsegment, vmsection, sectionptr, size, tmpSegmentCmdPtr, tmpSectionCmdPtr,
 											fileSegments[patch.segment], fileSections[patch.segment], patch.cpu);
 
 				DBGLOG("user", "section bounds = vmsegment:0x%llx vmsection:0x%llx sectionptr:%p size:%lu", (uint64_t)vmsegment, (uint64_t)vmsection, sectionptr, size);

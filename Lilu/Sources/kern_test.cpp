@@ -33,33 +33,7 @@ extern "C" {
 #define DEBUG 0
 #define zalloc_disable_copyio_check false
 
-typedef struct {
-	unsigned int
-		vmkf_atomic_entry:1,
-		vmkf_permanent:1,
-		vmkf_guard_after:1,
-		vmkf_guard_before:1,
-		vmkf_submap:1,
-		vmkf_already:1,
-		vmkf_beyond_max:1,
-		vmkf_no_pmap_check:1,
-		vmkf_map_jit:1,
-		vmkf_iokit_acct:1,
-		vmkf_keep_map_locked:1,
-		vmkf_fourk:1,
-		vmkf_overwrite_immutable:1,
-		vmkf_remap_prot_copy:1,
-		vmkf_cs_enforcement_override:1,
-		vmkf_cs_enforcement:1,
-		vmkf_nested_pmap:1,
-		vmkf_no_copy_on_read:1,
-		vmkf_32bit_map_va:1,
-		vmkf_copy_single_object:1,
-		vmkf_copy_pageable:1,
-		vmkf_copy_same_map:1,
-		vmkf_translated_allow_execute:1,
-		__vmkf_unused:9;
-} vm_map_kernel_flags_t;
+// vm_map_kernel_flags_t comes from Headers/kern_patcher.hpp
 #define VM_MAP_KERNEL_FLAGS_NONE (vm_map_kernel_flags_t) {              \
 	.vmkf_atomic_entry = 0, /* keep entry atomic (no coalescing) */ \
 	.vmkf_permanent = 0,    /* mapping can NEVER be unmapped */     \
